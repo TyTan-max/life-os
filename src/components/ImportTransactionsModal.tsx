@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Modal } from './UI';
 import { parseCSV, normalizeCsvDate, parseCsvAmount, isCreditCardPaymentMerchant, matchCsvCategoryId } from '../lib/csv';
 import { suggestCategory, lookupMerchantCategoryId } from '../lib/autoCategorize';
+import { ruleCategoryId } from '../lib/financeInsights';
+import { useStore } from '../store';
 import { linkedTradingAccount, TRADING_DEPOSIT_PATTERN } from '../lib/trading';
 import { newRecord } from '../store';
 import { billCategoryForCharge } from '../lib/billPayments';
@@ -44,6 +46,7 @@ export function ImportTransactionsModal({
   onImport: (transactions: Transaction[]) => void;
   onClose: () => void;
 }) {
+  const categoryRules = useStore().data.settings.categoryRules;
   const [step, setStep] = useState<'upload' | 'map' | 'preview'>('upload');
   const [error, setError] = useState('');
   const [rows, setRows] = useState<string[][]>([]);
@@ -123,7 +126,9 @@ export function ImportTransactionsModal({
     const map = new Map<string, Transaction>();
     for (const t of existingTransactions) {
       if (t.accountId !== accountId) continue;
-      map.set(duplicateKey(t.accountId, t.date, t.amount, t.merchant), t);
+      // A split's extra parts aren't in the bank's file; its first part matches on the full amount.
+      if (t.splitOf) continue;
+      map.set(duplicateKey(t.accountId, t.date, t.originalAmount ?? t.amount, t.merchant), t);
     }
     return map;
   }, [existingTransactions, accountId]);
@@ -214,6 +219,9 @@ export function ImportTransactionsModal({
       const billCat = billCategoryForCharge(bills, merchant, amount);
       if (billCat && categories.some(c => c.id === billCat)) return billCat;
     }
+    // Your own "always file X as Y" rules come before anything learned or guessed.
+    const ruleId = ruleCategoryId(merchant, categoryRules, categories, kind);
+    if (ruleId) return ruleId;
     const mappedId = lookupMerchantCategoryId(merchant, merchantCategoryMap);
     if (mappedId) {
       const mapped = categories.find(c => c.id === mappedId && c.kind === kind);

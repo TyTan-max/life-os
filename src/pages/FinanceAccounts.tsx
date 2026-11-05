@@ -12,6 +12,8 @@ import { Sheet } from '../components/Sheet';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { SortableTh, SortableThLabel, toggleGridSort } from '../components/SortableTh';
 import type { GridSortState } from '../components/SortableTh';
+import { CardPlanner } from '../components/FinanceInsights';
+import { latestTransactionByAccount } from '../lib/financeInsights';
 import { CORE_ACCOUNT_TYPES, CORE_DEBT_TYPES } from '../types';
 import type { FinanceAccount, FinanceAccountType, InvestmentAssetClass } from '../types';
 
@@ -137,6 +139,7 @@ export function FinanceDebtGrid() {
           <Kpi label="Min. Payments Total" value={formatCurrency(totalMinPayment)} caption="required monthly" tone="default" />
           <Kpi label="Weighted Avg APR" value={`${weightedApr.toFixed(1)}%`} caption="balance-weighted" tone="amber" />
         </div>
+        <CardPlanner />
 
         <MobileRecordList
           items={sortedDebts}
@@ -330,6 +333,12 @@ export function FinanceAccounts() {
   const journalDeposited = tradingDeposited(data.settings);
   const recordedDeposits = tradingAccount ? financeTradingDeposits(data.transactions, tradingAccount.id) : 0;
   const pendingDeposits = Math.round((journalDeposited - recordedDeposits) * 100) / 100;
+  const latestByAccount = latestTransactionByAccount(data.transactions, todayLocalIso());
+  // "· newest transaction Oct 31" — how fresh the imports for this account are.
+  const latestLine = (a: FinanceAccount) => {
+    const d = latestByAccount.get(a.id);
+    return d && a.linkedTo !== TRADING_LINK ? ` · newest transaction ${formatDate(d)}` : '';
+  };
 
   return (
     <>
@@ -352,6 +361,7 @@ export function FinanceAccounts() {
           </span>
         </div>
       )}
+      <CardPlanner />
       <CollectionPage<FinanceAccount>
         collection="financeAccounts"
         itemLabel="Account"
@@ -375,7 +385,7 @@ export function FinanceAccounts() {
         ]}
         defaults={{ name: '', type: 'Checking', balance: 0, status: 'Active' }}
         renderTitle={a => a.name}
-        renderSubtitle={a => `${a.type}${a.institution ? ` · ${a.institution}` : ''}${a.linkedTo === TRADING_LINK ? ' · linked to Trading Journal' : ''}${asOfLine(a)}${statementLine(a)}${a.status !== 'Active' ? ` · ${a.status}` : ''}`}
+        renderSubtitle={a => `${a.type}${a.institution ? ` · ${a.institution}` : ''}${a.linkedTo === TRADING_LINK ? ' · linked to Trading Journal' : ''}${asOfLine(a)}${statementLine(a)}${latestLine(a)}${a.status !== 'Active' ? ` · ${a.status}` : ''}`}
         sortBy={(a, b) => a.name.localeCompare(b.name)}
         groupBy={accountGroup}
         groupOrder={ACCOUNT_GROUP_ORDER}

@@ -12,6 +12,7 @@ import { FinanceTransactions } from './FinanceTransactions';
 import { FinanceBills } from './FinanceBills';
 import { FinanceSubscriptions } from './FinanceSubscriptions';
 import { FinanceSavingsGrid } from './FinanceGoals';
+import { BudgetAlertsBanner } from '../components/FinanceInsights';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useFabAction } from '../hooks/useFabAction';
 
@@ -163,6 +164,7 @@ export function Finance() {
         </div>
         <StaleImportBanner onImport={() => { setMobileTab('Transactions'); requestImport(); }} />
         <StatementPrompts onImport={() => { setMobileTab('Transactions'); requestImport(); }} />
+        <BudgetAlertsBanner onOpen={mobileTab === 'Budgets' ? undefined : () => setMobileTab('Budgets')} />
 
         {mobileTab === 'Transactions' && <FinanceTransactions autoAdd={pendingAdd} onAutoAdded={() => setPendingAdd(false)} />}
         {mobileTab === 'Budgets' && <FinanceBudgets hideLedger />}
@@ -189,6 +191,7 @@ export function Finance() {
       </div>
       <StaleImportBanner onImport={() => { setTab('Budgets'); requestImport(); }} />
       <StatementPrompts onImport={() => { setTab('Budgets'); requestImport(); }} />
+      <BudgetAlertsBanner onOpen={tab === 'Budgets' ? undefined : () => setTab('Budgets')} />
 
       {tab === 'Budgets' && <FinanceBudgets />}
       {tab === 'Accounts' && <FinanceAccounts />}

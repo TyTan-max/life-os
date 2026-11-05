@@ -7,6 +7,8 @@ import { NumberCell } from '../components/GridCells';
 import { SortableTh, toggleSort } from '../components/SortableTh';
 import type { SortState } from '../components/SortableTh';
 import { MonthYearPicker } from '../components/MonthYearPicker';
+import { BudgetMonthNotes, MonthReviewCard, PayDriftNotes, TopMerchantsCard } from '../components/FinanceInsights';
+import { isOneOff } from '../lib/financeInsights';
 import { isLiabilityAccount } from './FinanceAccounts';
 import { FinanceLedger } from './FinanceLedger';
 import type { LedgerTab } from './FinanceLedger';
@@ -277,7 +279,13 @@ export function FinanceBudgets({ hideLedger = false }: { hideLedger?: boolean } 
   // the month-over-month change until it's over.
   const trendPartial = month >= monthKey(); // this month, or a future one
   const trendComplete = cashFlowTrend.filter(p => p.key < monthKey());
-  const trendAvg = trendComplete.length ? trendComplete.reduce((s, p) => s + p.value, 0) / trendComplete.length : 0;
+  // One-off purchases are added back for the average, so one big buy doesn't drag "typical" down.
+  const oneOffByMonth = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const t of transactions) if (t.type === 'Expense' && isOneOff(t)) map.set(t.date.slice(0, 7), (map.get(t.date.slice(0, 7)) ?? 0) + t.amount);
+    return map;
+  }, [transactions]);
+  const trendAvg = trendComplete.length ? trendComplete.reduce((s, p) => s + p.value + (oneOffByMonth.get(p.key) ?? 0), 0) / trendComplete.length : 0;
   const trendCurrent = cashFlowTrend[cashFlowTrend.length - 1]?.value ?? 0;
   const trendPrev = cashFlowTrend[cashFlowTrend.length - 2]?.value;
   const trendDelta = trendPrev != null && !trendPartial ? trendCurrent - trendPrev : null;
@@ -659,6 +667,8 @@ export function FinanceBudgets({ hideLedger = false }: { hideLedger?: boolean } 
         )}
       </div>
 
+      {viewMode === 'month' && <BudgetMonthNotes month={month} />}
+
       <div className="kpi-grid four calm-kpis">
         <Kpi
           label={viewMode === 'year' ? 'Yearly Income' : 'Monthly Income'}
@@ -670,6 +680,8 @@ export function FinanceBudgets({ hideLedger = false }: { hideLedger?: boolean } 
         <Kpi label="Actual Spent" value={formatCurrency(totalActual)} caption={income > 0 ? `${Math.round((totalActual / income) * 100)}% of income` : undefined} tone={totalActual > totalPlanned ? 'red' : 'green'} />
         <Kpi label="Budget left" value={formatCurrency(remaining)} caption={`of ${formatCurrency(totalPlanned)} planned`} tone={remaining < 0 ? 'red' : 'green'} />
       </div>
+
+      {viewMode === 'month' && <MonthReviewCard month={month} />}
 
       <div className="budget-dashboard-grid">
         <div className="budget-dashboard-col-narrow">
@@ -745,6 +757,7 @@ export function FinanceBudgets({ hideLedger = false }: { hideLedger?: boolean } 
                     ))}
                   </ul>
                 )}
+                <PayDriftNotes />
                 {extraPaydays.length > 0 && (
                   <p className="pay-note">3 paydays this month — the {extraPaydays.map(p => formatDate(p.date)).join(', ')} check is extra. Budgets plan on two.</p>
                 )}
@@ -896,6 +909,7 @@ export function FinanceBudgets({ hideLedger = false }: { hideLedger?: boolean } 
           </Card>
 
 
+        {viewMode === 'month' && <TopMerchantsCard month={month} />}
         <Card className="worksheet-card">
           <div className="card-title">
             <div><h2>Spending by category</h2></div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { takeJumpFor } from '../lib/jumpTo';
-import { ListChecks, Pencil, Plus, Search, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
+import { ListChecks, Pencil, Plus, Search, SlidersHorizontal, Trash2, Upload, Wand2, X } from 'lucide-react';
 import { useStore, newRecord } from '../store';
 import { DatePicker } from '../components/DatePicker';
 import { NumberCell, NotesCell } from '../components/GridCells';
@@ -17,6 +17,8 @@ import { suggestCategory, lookupMerchantCategoryId, normalizeMerchantKey } from 
 import { reconcileTransferBalances } from '../lib/transferBalance';
 import { IMPORT_REQUEST_EVENT, takeImportRequest } from '../lib/importRequest';
 import { isLiabilityAccount } from './FinanceAccounts';
+import { CategoryRuleModal, CategoryRulesModal, isSplit, RuleOfferBar, SplitTransactionModal, toggleOneOff, TxActionsMenu } from '../components/FinanceInsights';
+import { isOneOff, ruleCategoryId } from '../lib/financeInsights';
 import { CORE_TRANSACTION_TYPES } from '../types';
 import type { FinanceAccount, FinanceCategory, Transaction, TransactionType } from '../types';
 
@@ -210,7 +212,7 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
   const applyBulkCategory = () => {
     if (!bulkCategoryId) return;
     for (const t of sortedTransactions) {
-      if (selectedIds.has(t.id)) patch(t, { categoryId: bulkCategoryId });
+      if (selectedIds.has(t.id)) patch(t, { categoryId: bulkCategoryId }, true);
     }
     setSelectedIds(new Set());
     setBulkCategoryId('');
@@ -222,12 +224,19 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
   };
 
   const merchantCategoryMap = data.settings.merchantCategoryMap ?? {};
+  const categoryRules = data.settings.categoryRules;
+  // Split, rule and rules-list dialogs, and the "always file like this?" offer.
+  const [splitId, setSplitId] = useState<string | null>(null);
+  const [ruleFor, setRuleFor] = useState<{ merchant: string; categoryId?: string } | null>(null);
+  const [showRules, setShowRules] = useState(false);
+  const [ruleOffer, setRuleOffer] = useState<{ merchant: string; categoryId: string } | null>(null);
 
-  const patch = (t: Transaction, p: Partial<Transaction>) => {
+  const patch = (t: Transaction, p: Partial<Transaction>, quiet = false) => {
     const next = { ...t, ...p };
     if ('merchant' in p && !t.categoryId) {
       const merchant = String(p.merchant);
-      const mapped = lookupMerchantCategoryId(merchant, merchantCategoryMap);
+      const ruled = ruleCategoryId(merchant, categoryRules, categories);
+      const mapped = ruled ?? lookupMerchantCategoryId(merchant, merchantCategoryMap);
       if (mapped && categories.some(c => c.id === mapped)) {
         next.categoryId = mapped;
       } else {
@@ -245,6 +254,9 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
       const key = normalizeMerchantKey(next.merchant);
       if (key && merchantCategoryMap[key] !== p.categoryId) {
         void updateSettings({ merchantCategoryMap: { ...merchantCategoryMap, [key]: p.categoryId } });
+      }
+      if (!quiet && p.categoryId !== t.categoryId && ruleCategoryId(next.merchant, categoryRules, categories) !== p.categoryId) {
+        setRuleOffer({ merchant: next.merchant, categoryId: p.categoryId });
       }
     }
     for (const account of reconcileTransferBalances(t, next, accounts)) void upsert('financeAccounts', account);
@@ -331,6 +343,32 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
   };
 
   const editing = sortedTransactions.find(t => t.id === editingId) ?? null;
+  const splitting = splitId ? data.transactions.find(t => t.id === splitId) ?? null : null;
+  const insightDialogs = (
+    <>
+      {ruleOffer && (
+        <RuleOfferBar
+          merchant={ruleOffer.merchant}
+          categoryName={categoryName(ruleOffer.categoryId)}
+          onAccept={() => { setRuleFor(ruleOffer); setRuleOffer(null); }}
+          onDismiss={() => setRuleOffer(null)}
+        />
+      )}
+      {splitting && <SplitTransactionModal t={splitting} categories={categories} onClose={() => setSplitId(null)} />}
+      {ruleFor && (
+        <CategoryRuleModal
+          merchant={ruleFor.merchant}
+          categoryId={ruleFor.categoryId}
+          categories={categories}
+          onClose={() => setRuleFor(null)}
+          onManage={() => { setRuleFor(null); setShowRules(true); }}
+        />
+      )}
+      {showRules && <CategoryRulesModal categories={categories} onClose={() => setShowRules(false)} />}
+    </>
+  );
+  // Extra notes under a row: one-off, split.
+  const rowFlags = (t: Transaction) => [isOneOff(t) ? 'One-off' : null, isSplit(t) ? 'Split' : null].filter(Boolean) as string[];
   const closeEditor = () => {
     if (editing && createdHere.current.has(editing.id)) {
       createdHere.current.delete(editing.id);
@@ -514,7 +552,7 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
                             </span>
                             <span className="tx-m-text">
                               <b>{title}</b>
-                              <small>{[category?.name ?? 'Uncategorized', accountName(t.accountId)].filter(Boolean).join(' · ')}</small>
+                              <small>{[category?.name ?? 'Uncategorized', accountName(t.accountId), ...rowFlags(t)].filter(Boolean).join(' · ')}</small>
                             </span>
                             <span className={`tx-m-amount ${tone}`}>
                               {tone === 'positive' ? '+' : tone === 'negative' ? '−' : ''}{formatCurrency(t.amount)}
@@ -552,10 +590,14 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
                   {relevantCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
+              <button type="button" className="btn ghost" onClick={() => { setFiltersOpen(false); setShowRules(true); }}>
+                <Wand2 size={15} /> Category rules{categoryRules?.length ? ` (${categoryRules.length})` : ''}
+              </button>
             </div>
           </Sheet>
         )}
 
+        {insightDialogs}
         {showImport && (
           <ImportTransactionsModal
             accounts={accountOptions}
@@ -620,6 +662,16 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
                   {relevantCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </label>
+              {editing.type === 'Expense' && (
+                <label className="sheet-check">
+                  <input type="checkbox" checked={isOneOff(editing)} onChange={() => patch(editing, toggleOneOff(editing))} />
+                  <span>One-off purchase <small>— left out of averages</small></span>
+                </label>
+              )}
+              <div className="sheet-actions-row">
+                {editing.type !== 'Transfer' && <button type="button" className="btn ghost small" onClick={() => setSplitId(editing.id)}>{isSplit(editing) ? 'Edit split' : 'Split…'}</button>}
+                {editing.merchant.trim() && <button type="button" className="btn ghost small" onClick={() => setRuleFor({ merchant: editing.merchant, categoryId: editing.categoryId })}>Always file like this…</button>}
+              </div>
               <label>
                 <span>Notes</span>
                 <textarea rows={3} value={editing.notes ?? ''} onChange={e => patch(editing, { notes: e.target.value })} />
@@ -784,6 +836,7 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
                         <ListChecks size={13} />
                       </button>
                     )}
+                    {rowFlags(t).map(f => <span key={f} className="tx-flag">{f}</span>)}
                   </div>
                 </td>
                 <td className="grid-td-compact">
@@ -828,7 +881,17 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
                   </select>
                 </td>
                 {showNotes && <td><NotesCell value={t.notes ?? ''} onChange={v => patch(t, { notes: v })} /></td>}
-                <td><button type="button" className="icon-btn danger" onClick={() => deleteTransaction(t)} aria-label={`Delete ${t.merchant || noun}`}><Trash2 size={14} /></button></td>
+                <td>
+                  <div className="tx-row-actions">
+                    <TxActionsMenu
+                      t={t}
+                      onOneOff={() => patch(t, toggleOneOff(t))}
+                      onSplit={() => setSplitId(t.id)}
+                      onRule={() => setRuleFor({ merchant: t.merchant, categoryId: t.categoryId })}
+                    />
+                    <button type="button" className="icon-btn danger" onClick={() => deleteTransaction(t)} aria-label={`Delete ${t.merchant || noun}`}><Trash2 size={14} /></button>
+                  </div>
+                </td>
               </tr>
             ))}
             {bottomSpacerHeight > 0 && (
@@ -851,7 +914,11 @@ export function FinanceTransactions({ typeFilter, autoAdd, onAutoAdded }: {
             <Upload size={16} /> Import CSV
           </button>
         )}
+        <button type="button" className="btn ghost grid-add-row" onClick={() => setShowRules(true)}>
+          <Wand2 size={16} /> Category rules{categoryRules?.length ? ` (${categoryRules.length})` : ''}
+        </button>
       </div>
+      {insightDialogs}
 
       {showImport && (
         <ImportTransactionsModal

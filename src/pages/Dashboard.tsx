@@ -9,6 +9,7 @@ import { requestCompose, requestNoteFocus, useRecentNotes } from './AllNotes';
 import type { Habit, Medication, Note, Task } from '../types';
 import { DEFAULT_WORKSPACE_ID } from '../storage';
 import { actualSpendByCategory } from '../lib/budgetMath';
+import { budgetAlerts } from '../lib/financeInsights';
 import { computeDailyBrief } from '../lib/dailyBrief';
 import { getSessionVerse } from '../lib/bibleVerses';
 import { lastContactedDate, contactStatus } from '../lib/crmCadence';
@@ -168,6 +169,7 @@ export function Dashboard({navigate}:{navigate:(page:string, tab?: string)=>void
   const monthBudgets = data.budgets.filter(b=>b.month===month);
   const spendByCategory = actualSpendByCategory(data.transactions, month);
   const overBudgetCount = monthBudgets.filter(b=>(spendByCategory.get(b.categoryId) ?? 0) > b.limit).length;
+  const nearLimit = budgetAlerts(data.budgets, data.financeCategories, data.transactions, month).filter(a=>a.level==='near');
   const in7 = new Date(); in7.setDate(in7.getDate()+7);
   const in7Iso = localIso(in7);
   const upcomingBills = data.bills.filter(b=>(b.kind ?? 'Bill') === 'Bill' && b.nextDue>=today && b.nextDue<=in7Iso && !isBillPaused(b, b.nextDue));
@@ -465,6 +467,7 @@ export function Dashboard({navigate}:{navigate:(page:string, tab?: string)=>void
         <div className="metric-pair total"><span>Net cash flow</span><b>{formatCurrency(income-expenses)}</b></div>
         <div className="finance-overview-flags">
           <Badge tone={overBudgetCount?'danger':'success'}>{overBudgetCount ? `${overBudgetCount} over budget` : 'Budgets on track'}</Badge>
+          {nearLimit.length > 0 && <span title={nearLimit.map(a=>`${a.name} ${Math.round(a.pct*100)}%`).join(', ')}><Badge tone="warning">{nearLimit.length} near the limit</Badge></span>}
           <Badge tone={upcomingBills.length?'warning':'success'}>{upcomingBills.length ? `${upcomingBills.length} bill${upcomingBills.length===1?'':'s'} due soon` : 'No bills due soon'}</Badge>
         </div>
       </DashCard>

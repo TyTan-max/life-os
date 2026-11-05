@@ -2,6 +2,7 @@ import type { AppData } from './types';
 import { isBillPaused } from './lib/cashFlowForecast';
 import { formatCurrency } from './components/UI';
 import { computeDailyBrief } from './lib/dailyBrief';
+import { budgetAlerts } from './lib/financeInsights';
 
 const CHECK_INTERVAL_MS = 30_000;
 const shown = new Set<string>();
@@ -104,7 +105,30 @@ function dueReminders(data: AppData, now: Date): DueReminder[] {
     }
   }
 
+  // Budgets at 80% / over 100% this month.
+  const month = localIso(now).slice(0, 7);
+  for (const a of budgetAlerts(data.budgets, data.financeCategories, data.transactions, month)) {
+    items.push({
+      id: `budget-${month}-${a.categoryId}-${a.level}`,
+      title: a.level === 'over' ? 'Over budget' : 'Close to a budget limit',
+      body: `${a.name}: ${formatCurrency(a.spent)} of ${formatCurrency(a.limit)} (${Math.round(a.pct * 100)}%)`
+    });
+  }
+
   return items;
+}
+
+// Budget alerts are remembered across reloads (the others re-check their own dates).
+const BUDGET_SHOWN_KEY = 'finance-budget-notified';
+function budgetShown(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(BUDGET_SHOWN_KEY) ?? '[]') as string[]); } catch { return new Set(); }
+}
+function rememberBudgetShown(id: string): void {
+  try {
+    const month = id.split('-').slice(1, 3).join('-');
+    const kept = [...budgetShown()].filter(x => x.includes(month));
+    localStorage.setItem(BUDGET_SHOWN_KEY, JSON.stringify([...kept, id]));
+  } catch { /* fine */ }
 }
 
 export function startBrowserReminderLoop(getData: () => AppData): () => void {
@@ -115,6 +139,10 @@ export function startBrowserReminderLoop(getData: () => AppData): () => void {
     for (const reminder of dueReminders(data, new Date())) {
       if (shown.has(reminder.id)) continue;
       shown.add(reminder.id);
+      if (reminder.id.startsWith('budget-')) {
+        if (budgetShown().has(reminder.id)) continue;
+        rememberBudgetShown(reminder.id);
+      }
       notify(reminder.title, reminder.body);
     }
   };

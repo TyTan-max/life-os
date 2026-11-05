@@ -182,6 +182,17 @@ export interface Transaction extends BaseRecord {
   // deleting one moves them back. Imported rows never set it — the bank balance you typed in
   // already includes them, so touching them must leave balances alone.
   balanceApplied?: boolean;
+  /** Part of a split: the id of the transaction it was split from (that one keeps the first part). */
+  splitOf?: string;
+  /** On the first part of a split: the amount before splitting, so a re-import still sees it as a duplicate. */
+  originalAmount?: number;
+}
+
+/** "Anything whose description contains X goes in category Y" — applied on import and when typed. */
+export interface CategoryRule {
+  id: string;
+  contains: string;
+  categoryId: string;
 }
 
 export type BillFrequency = 'Weekly' | 'Biweekly' | 'Monthly' | 'Quarterly' | 'Semiannual' | 'Yearly' | 'Once';
@@ -754,6 +765,10 @@ export interface Settings {
   tradingPresetLabels?: string[];
   // Scheduled paychecks (see lib/paySchedule). Irregular income is never scheduled.
   paySchedules?: PaySchedule[];
+  // Finance category rules (see lib/financeInsights.ruleCategoryId).
+  categoryRules?: CategoryRule[];
+  // A line written in each month's review, keyed "YYYY-MM".
+  monthNotes?: Record<string, string>;
 }
 
 export interface PaySchedule {

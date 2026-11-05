@@ -10,6 +10,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { SortableTh, SortableThLabel, toggleGridSort } from '../components/SortableTh';
 import type { GridSortState } from '../components/SortableTh';
 import { isLiabilityAccount } from './FinanceAccounts';
+import { GoalPace } from '../components/FinanceInsights';
 import { CORE_SAVINGS_CATEGORIES } from '../types';
 import type { FinanceGoal, FinanceGoalCategory } from '../types';
 import { useState } from 'react';
@@ -117,6 +118,7 @@ export function FinanceSavingsGrid() {
           <Kpi label="Total Saved" value={formatCurrency(totalSaved)} caption={totalTarget > 0 ? `${Math.round((totalSaved / totalTarget) * 100)}% of target` : undefined} tone="green" />
           <Kpi label="On Track" value={`${onTrackCount}/${goals.length}`} caption="ahead or on pace" tone={onTrackCount === goals.length && goals.length > 0 ? 'green' : 'amber'} />
         </div>
+        <GoalPace goals={goals} />
 
         <MobileRecordList
           items={sortedGoals}
@@ -177,6 +179,7 @@ export function FinanceSavingsGrid() {
         <Kpi label="Total Saved" value={formatCurrency(totalSaved)} caption={totalTarget > 0 ? `${Math.round((totalSaved / totalTarget) * 100)}% of target` : undefined} tone="green" />
         <Kpi label="On Track" value={`${onTrackCount}/${goals.length}`} caption="ahead or on pace" tone={onTrackCount === goals.length && goals.length > 0 ? 'green' : 'amber'} />
       </div>
+      <GoalPace goals={goals} />
 
       <div className="grid-table-wrap grid-table-scroll">
         <table className="grid-table">
