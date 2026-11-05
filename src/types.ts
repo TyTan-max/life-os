@@ -131,6 +131,10 @@ export interface FinanceAccount extends BaseRecord {
   // `balance` stays the current balance (everything owed right now).
   statementBalance?: number;
   paymentDueDate?: string;
+  /** The due date moved on to a new month and that statement's amount hasn't been entered yet. */
+  statementPending?: boolean;
+  /** The statement before the current one, kept when the due date rolls forward. */
+  lastStatement?: { balance: number; due: string };
   // The date `balance` was read from the bank. Transactions after it move the balance shown
   // (see lib/accountActivity); unset = the balance is shown exactly as typed.
   balanceAsOf?: string;

@@ -123,7 +123,7 @@ export function FinanceCalendar() {
     // Credit card statement payments (a transfer, not spending — just what's due and whether it went out).
     for (const p of cardPayments(data.financeAccounts, data.transactions, nowIso)) {
       if (p.due < monthStartIso || p.due > monthEndIso) continue;
-      list.push({ kind: 'Bill', title: `${p.account.name} payment`, amount: p.amount, date: p.due, paid: p.state === 'paid', missed: p.state === 'missed', pending: p.state === 'pending' });
+      list.push({ kind: 'Bill', title: `${p.account.name} payment${p.estimated ? ' (estimated)' : ''}`, amount: p.amount, date: p.due, paid: p.state === 'paid', missed: p.state === 'missed', pending: p.state === 'pending' });
     }
     for (const sub of detectedExpense) {
       if (sub.nextExpectedDate >= monthStartIso && sub.nextExpectedDate <= monthEndIso && !alreadyPaid(sub.merchant, sub.nextExpectedDate)) {
@@ -168,7 +168,7 @@ export function FinanceCalendar() {
       if (p.state === 'upcoming') list.push({ kind: 'Payday', title: p.schedule.name, amount: p.schedule.amount, date: p.date });
     }
     for (const p of cardPayments(data.financeAccounts, data.transactions, startIso)) {
-      if (p.state === 'upcoming' && p.due <= endIso) list.push({ kind: 'Bill', title: `${p.account.name} payment`, amount: p.amount, date: p.due });
+      if (p.state === 'upcoming' && p.due <= endIso) list.push({ kind: 'Bill', title: `${p.account.name} payment${p.estimated ? ' (estimated)' : ''}`, amount: p.amount, date: p.due });
     }
     for (const sub of detectedExpense) {
       if (sub.nextExpectedDate >= startIso && sub.nextExpectedDate <= endIso) {

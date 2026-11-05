@@ -297,6 +297,7 @@ function asOfLine(a: FinanceAccount): string {
 
 // "· Statement $428.52 due Sep 27" on a credit card that has one filled in.
 function statementLine(a: FinanceAccount): string {
+  if (a.type === 'Credit Card' && a.statementPending && a.paymentDueDate) return ` · Next statement due ${formatDate(a.paymentDueDate)} — not entered yet`;
   if (a.type !== 'Credit Card' || !a.statementBalance || !a.paymentDueDate) return '';
   return ` · Statement ${formatCurrency(a.statementBalance)} due ${formatDate(a.paymentDueDate)}`;
 }

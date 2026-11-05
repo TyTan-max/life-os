@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { takeJump } from '../lib/jumpTo';
-import { Upload, X } from 'lucide-react';
+import { CreditCard, Upload, X } from 'lucide-react';
 import { useStore } from '../store';
-import { formatDate } from '../components/UI';
+import { formatCurrency, formatDate } from '../components/UI';
+import { cardPayment, estimateStatement, rollStatementForward } from '../lib/cardPayments';
 import { requestImport } from '../lib/importRequest';
 import { FinanceAccounts, FinanceDebtGrid } from './FinanceAccounts';
 import { FinanceBudgets } from './FinanceBudgets';
@@ -45,6 +46,71 @@ function StaleImportBanner({ onImport }: { onImport: () => void }) {
       <span><b>Newest transaction is from {formatDate(latest)}</b> — {days} days ago.<span className="finance-stale-more"> This month's spending and bill checks don't include anything since.</span></span>
       <button type="button" className="btn primary small" onClick={onImport}>Import CSV</button>
       <button type="button" className="icon-btn" onClick={dismiss} aria-label="Hide until the next import" title="Hide until the next import"><X size={14} /></button>
+    </div>
+  );
+}
+
+// Credit card statements: asks for the new statement once it's out (with an estimate to accept or
+// correct), and asks about a payment that never showed up instead of moving on without it.
+function StatementPrompts({ onImport }: { onImport: () => void }) {
+  const { data, upsert } = useStore();
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const cards = data.financeAccounts.filter(a => a.type === 'Credit Card' && a.status !== 'Closed' && a.paymentDueDate);
+  type Row = { card: typeof cards[number]; kind: 'enter' | 'check'; amount: number; close: string };
+  const rows = cards.flatMap((card): Row[] => {
+    if (card.statementPending) {
+      const { amount, close } = estimateStatement(card, data.transactions, todayIso);
+      // Nothing to enter until the statement has actually closed.
+      return close <= todayIso ? [{ card, kind: 'enter' as const, amount, close }] : [];
+    }
+    if (card.paymentDueDate! < todayIso && card.statementBalance) {
+      const state = cardPayment(card, data.transactions, todayIso)?.state;
+      if (state === 'missed' || state === 'pending') return [{ card, kind: 'check' as const, amount: card.statementBalance, close: '' }];
+    }
+    return [];
+  });
+  if (!rows.length) return null;
+  const save = (card: typeof cards[number], value: number) => {
+    if (!(value > 0)) return;
+    void upsert('financeAccounts', { ...card, statementBalance: Math.round(value * 100) / 100, statementPending: undefined });
+  };
+  const markPaid = (card: typeof cards[number]) => {
+    const patch = rollStatementForward(card, data.transactions, todayIso, true);
+    if (patch) void upsert('financeAccounts', { ...card, ...patch });
+  };
+  return (
+    <div className="finance-statements">
+      {rows.map(({ card, kind, amount, close }) => kind === 'enter' ? (
+        <div className="finance-stale finance-statement" key={card.id} role="status">
+          <CreditCard size={15} className="finance-stale-icon" />
+          <span>
+            <b>{card.name}: new statement due {formatDate(card.paymentDueDate)}.</b> Enter its balance
+            <span className="finance-stale-more"> — the app's estimate is what the card owed when it closed around {formatDate(close)}.</span>
+          </span>
+          <span className="finance-statement-entry">
+            <span className="finance-statement-currency">$</span>
+            <input
+              type="number" inputMode="decimal" min="0" step="0.01" aria-label={`${card.name} statement balance`}
+              value={drafts[card.id] ?? amount.toFixed(2)}
+              onChange={e => setDrafts(d => ({ ...d, [card.id]: e.target.value }))}
+              onKeyDown={e => { if (e.key === 'Enter') save(card, Number(drafts[card.id] ?? amount)); }}
+            />
+            <button type="button" className="btn primary small" onClick={() => save(card, Number(drafts[card.id] ?? amount))}>Save</button>
+          </span>
+        </div>
+      ) : (
+        <div className="finance-stale finance-statement warn" key={card.id} role="status">
+          <CreditCard size={15} className="finance-stale-icon" />
+          <span>
+            <b>No payment found for the {formatCurrency(amount)} {card.name} statement due {formatDate(card.paymentDueDate)}.</b>
+            <span className="finance-stale-more"> If you paid it, the next statement will be set up for you.</span>
+          </span>
+          <button type="button" className="btn primary small" onClick={() => markPaid(card)}>I paid it</button>
+          <button type="button" className="btn ghost small" onClick={onImport}>Import CSV</button>
+        </div>
+      ))}
     </div>
   );
 }
@@ -96,6 +162,7 @@ export function Finance() {
           </div>
         </div>
         <StaleImportBanner onImport={() => { setMobileTab('Transactions'); requestImport(); }} />
+        <StatementPrompts onImport={() => { setMobileTab('Transactions'); requestImport(); }} />
 
         {mobileTab === 'Transactions' && <FinanceTransactions autoAdd={pendingAdd} onAutoAdded={() => setPendingAdd(false)} />}
         {mobileTab === 'Budgets' && <FinanceBudgets hideLedger />}
@@ -121,6 +188,7 @@ export function Finance() {
         </div>
       </div>
       <StaleImportBanner onImport={() => { setTab('Budgets'); requestImport(); }} />
+      <StatementPrompts onImport={() => { setTab('Budgets'); requestImport(); }} />
 
       {tab === 'Budgets' && <FinanceBudgets />}
       {tab === 'Accounts' && <FinanceAccounts />}

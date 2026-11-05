@@ -13,6 +13,7 @@ import { registerCustomDebtTypes } from './pages/FinanceAccounts';
 import { applyLinkedBalances } from './lib/trading';
 import { applyAccountActivity, toStoredAccount } from './lib/accountActivity';
 import { rolledForwardDue } from './lib/billPayments';
+import { rollStatementForward } from './lib/cardPayments';
 import { advanceDueDate } from './lib/budgetMath';
 import { setActiveCurrency } from './components/UI';
 
@@ -222,7 +223,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const nextDue = rolledForwardDue(bill, today, d => advanceDueDate(d, bill.frequency ?? 'Monthly'));
       if (nextDue !== bill.nextDue) void upsert('bills', { ...bill, nextDue });
     }
-  }, [loading, data.bills, upsert]);
+    // Credit cards the same way: a statement whose payment went out moves on to next month's,
+    // waiting for its amount. (An unpaid one stays put, so it keeps showing as missed.)
+    for (const account of data.financeAccounts) {
+      const patch = rollStatementForward(account, data.transactions, today);
+      if (patch) void upsert('financeAccounts', { ...account, ...patch });
+    }
+  }, [loading, data.bills, data.financeAccounts, data.transactions, upsert]);
 
   const remove = useCallback(async (collection: CollectionName, id: string) => {
     const before = dataRef.current[collection] as CollectionRecord[];
