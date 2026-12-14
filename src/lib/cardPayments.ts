@@ -72,9 +72,17 @@ export function estimateStatement(card: FinanceAccount, transactions: Transactio
  * waiting to be entered. Returns the change to make, or null if there's nothing to do.
  */
 export function rollStatementForward(card: FinanceAccount, transactions: Transaction[], todayIso: string, confirmedPaid = false): Partial<FinanceAccount> | null {
-  if (card.type !== 'Credit Card' || card.status === 'Closed' || !card.paymentDueDate || card.paymentDueDate >= todayIso) return null;
-  if (card.statementPending && !confirmedPaid) return null;
-  if (!confirmedPaid && card.statementBalance) {
+  if (card.type !== 'Credit Card' || card.status === 'Closed' || !card.paymentDueDate) return null;
+  let statement = card.statementBalance;
+  if (card.statementPending && !confirmedPaid) {
+    // A statement never typed in, but its payment already went out: the payment is the amount.
+    const payment = paymentFor(card, transactions, card.paymentDueDate);
+    if (!payment) return null;
+    // Paid early: fill it in now, and move on once the due date passes like any paid statement.
+    if (card.paymentDueDate >= todayIso) return { statementBalance: payment.amount, statementPending: false };
+    statement = payment.amount;
+  } else if (card.paymentDueDate >= todayIso) return null;
+  if (!confirmedPaid && !card.statementPending && card.statementBalance) {
     // An unpaid statement stays put, so a missed payment is still flagged instead of moving on quietly.
     if (cardPayment(card, transactions, todayIso)?.state !== 'paid') return null;
   }
@@ -85,8 +93,19 @@ export function rollStatementForward(card: FinanceAccount, transactions: Transac
     paymentDueDate: due,
     statementBalance: undefined,
     statementPending: true,
-    lastStatement: card.statementBalance ? { balance: card.statementBalance, due: card.paymentDueDate } : card.lastStatement
+    lastStatement: statement ? { balance: statement, due: card.paymentDueDate } : card.lastStatement
   };
+}
+
+/** The payment toward this card around a due date (paying early or a few days late counts); the largest if several. */
+function paymentFor(card: FinanceAccount, transactions: Transaction[], due: string): Transaction | undefined {
+  const dueAt = toTime(due);
+  return transactions
+    .filter(t => {
+      const at = toTime(t.date);
+      return at >= dueAt - PAID_BEFORE_DAYS * DAY && at <= dueAt + PAID_AFTER_DAYS * DAY && isPaymentTo(card, t);
+    })
+    .sort((a, b) => b.amount - a.amount)[0];
 }
 
 const toTime = (iso: string) => new Date(`${iso}T12:00:00`).getTime();
@@ -111,10 +130,7 @@ export function cardPayment(card: FinanceAccount, transactions: Transaction[], t
   }
   const due = card.paymentDueDate;
   const dueAt = toTime(due);
-  const paid = transactions.some(t => {
-    const at = toTime(t.date);
-    return at >= dueAt - PAID_BEFORE_DAYS * DAY && at <= dueAt + PAID_AFTER_DAYS * DAY && isPaymentTo(card, t);
-  });
+  const paid = Boolean(paymentFor(card, transactions, due));
   let state: CardPaymentState;
   if (paid) state = 'paid';
   else if (due >= todayIso) state = 'upcoming';
