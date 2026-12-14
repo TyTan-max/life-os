@@ -83,7 +83,7 @@ export function HealthSleep({ period, range, periodLabel, activeDate, autoAdd, o
   // Stats are per night: pieces of one night add up, naps are kept apart (see lib/sleep).
   const lastNight = lastNightOf(entries);
   const periodNights = nightsOf(inPeriod);
-  const nightByDate = new Map(nightsOf(entries).map(n => [n.date, n]));
+  const nightByDate = new Map(nightsOf(entries, true).map(n => [n.date, n]));
   const periodNaps = inPeriod.filter(isNap);
   const weekAgo = (() => { const d = new Date(`${todayIso}T12:00:00`); d.setDate(d.getDate() - 7); return d.toISOString().slice(0, 10); })();
   const napsThisWeek = entries.filter(e => isNap(e) && e.date > weekAgo && e.date <= todayIso).length;
@@ -273,7 +273,7 @@ export function HealthSleep({ period, range, periodLabel, activeDate, autoAdd, o
               <span className="sleep-row-date"><b>{weekday(g.date)}</b><small>{formatDate(g.date)}</small></span>
               <span className="sleep-row-bar">{timelineBar(g)}</span>
               <span className="sleep-row-hours">
-                <span>{n ? <><b>{n.hours}h</b>{vsTarget(n.hours)}</> : <small>Nap only</small>}</span>
+                <span>{n?.open ? <small className="sleep-row-open">In bed {n.bedTime ? to12h(n.bedTime) : ''} — no wake-up yet</small> : n ? <><b>{n.hours}h</b>{vsTarget(n.hours)}</> : <small>Nap only</small>}</span>
                 {extra && <small>{extra}</small>}
               </span>
               <span className="sleep-row-quality">{n?.quality != null ? `${n.quality}/10` : '—'}</span>

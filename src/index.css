@@ -7623,3 +7623,35 @@ button.bucket-memory-hero { width: 100%; height: 100%; padding: 0; border: 0; cu
   .month-review-stats { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
   .month-review-stats b { font-size: 15px; }
 }
+
+/* Dashboard (phone): quick sleep log */
+.quick-sleep { grid-column: 1 / -1; }
+.quick-sleep .card-title svg { color: var(--accent); }
+.quick-sleep-line { margin: 0 0 10px; font-size: 13.5px; color: var(--text-muted); }
+.quick-sleep-line b { color: var(--text); }
+.quick-sleep-row { display: flex; align-items: flex-end; gap: 10px; }
+.quick-sleep-row label { display: grid; gap: 4px; flex: 1; min-width: 0; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.quick-sleep-row .btn { flex-shrink: 0; height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+.quick-sleep-row label > * { min-width: 0; }
+.quick-sleep .time-wheel-trigger { height: 40px; }
+.quick-sleep .time-wheel-text-input { width: 0; font-size: 16px; }
+.quick-sleep-row.two { flex-wrap: wrap; }
+.quick-sleep-row.two label { flex: 1 1 calc(50% - 5px); }
+.quick-sleep-row.two .btn { flex: 1 1 100%; justify-content: center; }
+.quick-sleep-cancel { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; padding: 0; font-size: 12px; color: var(--text-faint); }
+.quick-sleep-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 10px 0 0; font-size: 12.5px; color: var(--green); }
+.quick-sleep-saved .text-btn { display: inline-flex; align-items: center; gap: 3px; padding: 0; font-size: 12.5px; }
+.quick-sleep-rate { flex: 1 1 100%; display: grid; gap: 6px; margin-top: 4px; color: var(--text-muted); }
+.quick-sleep-rate > div { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+.quick-sleep-rate button { height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.quick-sleep-rate button:active { background: var(--accent); color: #fff; }
+.quick-sleep-row label > span { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.quick-sleep-usual { padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.quick-sleep-row .btn:disabled { opacity: 0.5; }
+.quick-sleep.compact { padding-top: 12px; padding-bottom: 12px; font-size: 13.5px; color: var(--text-muted); }
+.quick-sleep-compact-row { display: flex; align-items: center; gap: 8px; }
+.quick-sleep-compact-row > svg { flex-shrink: 0; color: var(--accent); }
+.quick-sleep-compact-row > span { flex: 1; min-width: 0; }
+.quick-sleep.compact b { color: var(--text); }
+.quick-sleep.compact .text-btn { padding: 0; font-size: 13px; white-space: nowrap; }
+.sleep-row-open { color: var(--amber); }

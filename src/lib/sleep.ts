@@ -114,6 +114,11 @@ export function isNap(e: Pick<SleepEntry, 'nap'>): boolean {
   return e.nap === true;
 }
 
+/** A bedtime still waiting for its wake-up ("Going to bed" on the Dashboard): not sleep yet. */
+export function isOpenSleep(e: Pick<SleepEntry, 'nap' | 'bedTime' | 'wakeTime' | 'durationHours'>): boolean {
+  return !isNap(e) && Boolean(e.bedTime) && !e.wakeTime && !e.durationHours;
+}
+
 export interface SleepNight {
   date: string;
   /** Night sleep only: every piece added together. */
@@ -127,11 +132,13 @@ export interface SleepNight {
   quality?: number;
   napHours: number;
   naps: number;
+  /** Only a bedtime so far, no wake-up (see isOpenSleep). */
+  open?: boolean;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-export function nightsOf(entries: SleepEntry[]): SleepNight[] {
+export function nightsOf(entries: SleepEntry[], includeOpen = false): SleepNight[] {
   const byDate = new Map<string, SleepEntry[]>();
   for (const e of entries) {
     if (!byDate.has(e.date)) byDate.set(e.date, []);
@@ -142,6 +149,8 @@ export function nightsOf(entries: SleepEntry[]): SleepNight[] {
     const pieces = list.filter(e => !isNap(e))
       .sort((a, b) => (a.bedTime ? bedMinutes(a.bedTime) ?? 0 : 1e9) - (b.bedTime ? bedMinutes(b.bedTime) ?? 0 : 1e9));
     if (!pieces.length) continue;
+    const open = pieces.every(isOpenSleep);
+    if (open && !includeOpen) continue;
     const naps = list.filter(isNap);
     const minutes = pieces.reduce((s, p) => s + sleepMinutes(p), 0);
     const hours = round1(minutes / 60);
@@ -154,7 +163,8 @@ export function nightsOf(entries: SleepEntry[]): SleepNight[] {
       awakeHours: span != null ? Math.max(0, span - minutes) / 60 : 0,
       quality: rated.length ? Math.round(mean(rated.map(p => p.quality!))) : undefined,
       napHours: naps.reduce((s, n) => s + sleepMinutes(n), 0) / 60,
-      naps: naps.length
+      naps: naps.length,
+      open
     });
   }
   return nights.sort((a, b) => a.date.localeCompare(b.date));

@@ -19,6 +19,7 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { useContextMenu } from '../components/ContextMenu';
 import type { ContextMenuItem } from '../components/ContextMenu';
 import { lastNightOf } from '../lib/sleep';
+import { QuickSleepCard } from '../components/QuickSleepCard';
 import { linkedTradingAccount } from '../lib/trading';
 import { isBillPaused } from '../lib/cashFlowForecast';
 import { missedPaymentDates } from '../lib/billPayments';
@@ -532,6 +533,7 @@ export function Dashboard({navigate}:{navigate:(page:string, tab?: string)=>void
     {contextMenu}
     {isMobile ? (
       <div className="dashboard-grid">
+        <QuickSleepCard style={{ order: -300 }} />
         {nowCard}{remindersCard}{healthCard}{crmCard}{tradingCard}{financeCard}{backlogCard}{secondBrainCard}{notesCard}
       </div>
     ) : (
